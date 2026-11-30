@@ -9,22 +9,69 @@ targets:
     platform: iOS
     sources:
       - DailyReminder
+    dependencies:
+      - target: DailyReminderWidget
+        embed: true
+    entitlements:
+      path: DailyReminder/DailyReminder.entitlements
+      properties:
+        com.apple.security.application-groups:
+          - group.com.deng.dailyreminder
+    info:
+      path: DailyReminder/Info.plist
+      properties:
+        CFBundleDisplayName: "日常提醒"
+        NSSupportsLiveActivities: true
+        NSMicrophoneUsageDescription: "语音输入需要使用麦克风，把你说的话转成文字记录。"
+        NSSpeechRecognitionUsageDescription: "语音输入需要语音识别，把你说的话转成文字记录。"
+        NSPhotoLibraryUsageDescription: "截图识别需要读取你选择的图片，识别其中的文字。"
+        NSCalendarsFullAccessUsageDescription: "把日程同步到系统日历时需要日历权限。"
+        NSRemindersFullAccessUsageDescription: "把待办同步到系统提醒事项时需要提醒事项权限。"
+        UIApplicationSceneManifest:
+          UIApplicationSupportsMultipleScenes: false
+        UILaunchScreen: {}
+        UISupportedInterfaceOrientations:
+          - UIInterfaceOrientationPortrait
+        "UISupportedInterfaceOrientations~ipad":
+          - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.deng.dailyreminder
         PRODUCT_NAME: DailyReminder
-        MARKETING_VERSION: "1.0"
-        CURRENT_PROJECT_VERSION: "1"
+        MARKETING_VERSION: "2.0"
+        CURRENT_PROJECT_VERSION: "2"
         SWIFT_VERSION: "5.0"
         TARGETED_DEVICE_FAMILY: "1,2"
-        GENERATE_INFOPLIST_FILE: YES
-        INFOPLIST_KEY_CFBundleDisplayName: "日常提醒"
-        INFOPLIST_KEY_UIApplicationSceneManifest_Generation: YES
-        INFOPLIST_KEY_UILaunchScreen_Generation: YES
-        INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone: UIInterfaceOrientationPortrait
-        INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad: "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight"
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         CODE_SIGN_STYLE: Automatic
+  DailyReminderWidget:
+    type: app-extension
+    platform: iOS
+    sources:
+      - DailyReminderWidget
+    entitlements:
+      path: DailyReminderWidget/DailyReminderWidget.entitlements
+      properties:
+        com.apple.security.application-groups:
+          - group.com.deng.dailyreminder
+    info:
+      path: DailyReminderWidget/Info.plist
+      properties:
+        CFBundleDisplayName: "日常提醒"
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.widgetkit-extension
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.deng.dailyreminder.widget
+        PRODUCT_NAME: DailyReminderWidget
+        MARKETING_VERSION: "2.0"
+        CURRENT_PROJECT_VERSION: "2"
+        SWIFT_VERSION: "5.0"
+        TARGETED_DEVICE_FAMILY: "1,2"
+        CODE_SIGN_STYLE: Automatic
+        SKIP_INSTALL: YES
 schemes:
   DailyReminder:
     build:
