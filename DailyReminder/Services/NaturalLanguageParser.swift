@@ -12,8 +12,12 @@ struct ParsedReminder {
     var repeatRule: RepeatRule
     var weekday: Int
     var targetDate: Date?
+    var advanceMinutes: Int
     var pickupCode: String
     var amountText: String
+    var expenseCategory: String
+    /// true = 云端 AI 解析，false = 本地规则解析（界面角标用）。
+    var isCloudParsed: Bool = false
 
     func makeItem() -> ReminderItem {
         ReminderItem(
@@ -27,8 +31,10 @@ struct ParsedReminder {
             repeatRule: repeatRule,
             weekday: weekday,
             targetDate: targetDate,
+            advanceMinutes: advanceMinutes,
             pickupCode: pickupCode,
-            amountText: amountText
+            amountText: amountText,
+            expenseCategory: expenseCategory
         )
     }
 
@@ -61,6 +67,18 @@ struct ParsedReminder {
         if !amountText.isEmpty {
             parts.append(amountText)
         }
+        if !expenseCategory.isEmpty {
+            parts.append(expenseCategory)
+        }
+        if advanceMinutes > 0 {
+            if advanceMinutes % 1440 == 0 {
+                parts.append("提前 \(advanceMinutes / 1440) 天")
+            } else if advanceMinutes % 60 == 0 {
+                parts.append("提前 \(advanceMinutes / 60) 小时")
+            } else {
+                parts.append("提前 \(advanceMinutes) 分钟")
+            }
+        }
         return parts.joined(separator: " · ")
     }
 }
@@ -73,25 +91,37 @@ enum NaturalLanguageParser {
 
         let pickupCode = extractPickupCode(from: text)
         let amountText = extractAmount(from: text)
-        let category = detectCategory(from: text, hasPickupCode: !pickupCode.isEmpty, hasAmount: !amountText.isEmpty)
+        let ticketInfo = extractTicketInfo(from: text)
+        let category = detectCategory(
+            from: text,
+            hasPickupCode: !pickupCode.isEmpty,
+            hasAmount: !amountText.isEmpty,
+            hasTicketInfo: !ticketInfo.isEmpty
+        )
         let priority = detectPriority(from: text)
         let isPinned = text.contains("置顶")
+        let advanceMinutes = extractAdvanceMinutes(from: text)
+        let expenseCategory = category == .expense ? detectExpenseCategory(from: text) : ""
         let (repeatRule, weekdayFromRepeat) = detectRepeat(from: text)
         let parsedTime = parseTime(from: text)
-        let hour = parsedTime?.hour ?? 9
+        let hour = parsedTime?.hour ?? defaultHour(from: text)
         let minute = parsedTime?.minute ?? 0
 
         var targetDate: Date?
         var weekday = weekdayFromRepeat ?? calendar.component(.weekday, from: now)
 
         if repeatRule == .once {
-            targetDate = resolveOnceDate(
-                from: text,
-                hour: hour,
-                minute: minute,
-                now: now,
-                calendar: calendar
-            )
+            if let intervalDate = relativeIntervalDate(from: text, now: now) {
+                targetDate = intervalDate
+            } else {
+                targetDate = resolveOnceDate(
+                    from: text,
+                    hour: hour,
+                    minute: minute,
+                    now: now,
+                    calendar: calendar
+                )
+            }
             if let targetDate {
                 weekday = calendar.component(.weekday, from: targetDate)
             }
@@ -102,7 +132,13 @@ enum NaturalLanguageParser {
         }
 
         let title = cleanTitle(from: text, category: category, pickupCode: pickupCode, amountText: amountText)
-        let notes = (title == text) ? "" : text
+        var notes = (title == text) ? "" : text
+        let extraInfo = [ticketInfo, extractPickupExtra(from: text)]
+            .filter { !$0.isEmpty }
+            .joined(separator: " · ")
+        if !extraInfo.isEmpty {
+            notes = notes.isEmpty ? extraInfo : "\(notes)（\(extraInfo)）"
+        }
 
         return ParsedReminder(
             title: title,
@@ -115,18 +151,20 @@ enum NaturalLanguageParser {
             repeatRule: repeatRule,
             weekday: weekday,
             targetDate: targetDate,
+            advanceMinutes: advanceMinutes,
             pickupCode: pickupCode,
-            amountText: amountText
+            amountText: amountText,
+            expenseCategory: expenseCategory
         )
     }
 
     // MARK: - Category
 
-    private static func detectCategory(from text: String, hasPickupCode: Bool, hasAmount: Bool) -> ReminderCategory {
+    private static func detectCategory(from text: String, hasPickupCode: Bool, hasAmount: Bool, hasTicketInfo: Bool) -> ReminderCategory {
         if hasPickupCode || containsAny(text, ["取件", "取货", "提货", "取餐", "快递", "包裹", "驿站"]) {
             return .pickup
         }
-        if containsAny(text, ["机票", "航班", "火车", "高铁", "动车", "电影票", "演唱会", "门票", "车票"]) {
+        if hasTicketInfo || containsAny(text, ["机票", "航班", "火车", "高铁", "动车", "电影票", "演唱会", "门票", "车票"]) {
             return .ticket
         }
         if hasAmount || containsAny(text, ["记账", "花了", "支出", "收入", "付款", "报销"]) {
@@ -160,6 +198,128 @@ enum NaturalLanguageParser {
             return "¥\(match[1])"
         }
         return ""
+    }
+
+    // MARK: - Advance / expense sub-category / ticket & pickup extras (v2)
+
+    /// “提前X分钟/小时/天提醒” -> 提前分钟数。
+    private static func extractAdvanceMinutes(from text: String) -> Int {
+        guard let match = firstMatch(
+            in: text,
+            pattern: #"提前\s*(\d+|[一二两三四五六七八九十]+)\s*(分钟|小时|天)"#
+        ), let value = parseNumberToken(match[1]) else { return 0 }
+        switch match[2] {
+        case "小时": return value * 60
+        case "天": return value * 1440
+        default: return value
+        }
+    }
+
+    private static func detectExpenseCategory(from text: String) -> String {
+        if containsAny(text, ["午饭", "晚饭", "早餐", "吃饭", "咖啡", "奶茶", "外卖", "火锅", "烧烤", "面条", "餐厅", "食堂"]) {
+            return "餐饮"
+        }
+        if containsAny(text, ["打车", "地铁", "公交", "加油", "停车", "机票", "车票", "高铁", "火车", "动车", "出租"]) {
+            return "交通"
+        }
+        if containsAny(text, ["购物", "买了", "衣服", "鞋", "淘宝", "京东", "超市", "日用品"]) {
+            return "购物"
+        }
+        if containsAny(text, ["电影", "游戏", "演唱会", "KTV", "门票", "演出"]) {
+            return "娱乐"
+        }
+        if containsAny(text, ["看病", "买药", "医院", "体检", "药店", "挂号"]) {
+            return "医疗"
+        }
+        return "其他"
+    }
+
+    /// 车次 / 航班号 / 座位，拼成一段文本附到备注里。
+    private static func extractTicketInfo(from text: String) -> String {
+        var parts: [String] = []
+        if let match = firstMatch(in: text, pattern: #"(?:车次\s*)?([GDCZKT]\d{1,5})(?!\d)"#) {
+            parts.append("车次 \(match[1])")
+        }
+        if let match = firstMatch(in: text, pattern: #"(?:航班\s*)?([A-Z]{2}\d{3,4})(?!\d)"#) {
+            parts.append("航班 \(match[1])")
+        }
+        if let match = firstMatch(in: text, pattern: #"(\d{1,2}车\d{1,3}[A-F]?号?)"#) {
+            parts.append(match[1])
+        } else if let match = firstMatch(in: text, pattern: #"(\d{1,2}排\d{1,2}座)"#) {
+            parts.append(match[1])
+        }
+        return parts.joined(separator: " · ")
+    }
+
+    /// 柜号 / 货架号，拼到备注里（取餐码本身走 pickupCode）。
+    private static func extractPickupExtra(from text: String) -> String {
+        var parts: [String] = []
+        if let match = firstMatch(in: text, pattern: #"(?:柜号\s*(\d+)|(\d+)\s*号柜)"#) {
+            let number = match[1].isEmpty ? match[2] : match[1]
+            if !number.isEmpty {
+                parts.append("\(number)号柜")
+            }
+        }
+        if let match = firstMatch(in: text, pattern: #"货架(?:号)?\s*([A-Za-z0-9\-]{1,8})"#) {
+            parts.append("货架 \(match[1])")
+        }
+        return parts.joined(separator: " · ")
+    }
+
+    /// “半小时后 / X分钟后 / X小时后 / X天后” -> 目标时间。
+    private static func relativeIntervalDate(from text: String, now: Date) -> Date? {
+        if text.contains("一个半小时后") {
+            return now.addingTimeInterval(90 * 60)
+        }
+        if text.contains("半小时后") {
+            return now.addingTimeInterval(30 * 60)
+        }
+        if let match = firstMatch(in: text, pattern: #"(\d+|[一二两三四五六七八九十]+)\s*(分钟|小时|天)后"#),
+           let value = parseNumberToken(match[1]) {
+            switch match[2] {
+            case "小时": return now.addingTimeInterval(Double(value) * 3600)
+            case "天": return now.addingTimeInterval(Double(value) * 86400)
+            default: return now.addingTimeInterval(Double(value) * 60)
+            }
+        }
+        return nil
+    }
+
+    /// 没写具体钟点时的默认小时：明早/今早 8 点，明晚/今晚 20 点，其余 9 点。
+    private static func defaultHour(from text: String) -> Int {
+        if containsAny(text, ["明早", "今早", "早上", "上午"]) {
+            return 8
+        }
+        if containsAny(text, ["明晚", "今晚", "晚上", "傍晚"]) {
+            return 20
+        }
+        if text.contains("中午") {
+            return 12
+        }
+        return 9
+    }
+
+    private static func parseNumberToken(_ token: String) -> Int? {
+        if let value = Int(token) {
+            return value
+        }
+        let digits: [Character: Int] = [
+            "零": 0, "一": 1, "二": 2, "两": 2, "三": 3, "四": 4,
+            "五": 5, "六": 6, "七": 7, "八": 8, "九": 9,
+        ]
+        if token == "十" {
+            return 10
+        }
+        if token.hasPrefix("十"), token.count == 2, let ones = digits[token.last!] {
+            return 10 + ones
+        }
+        if token.count == 1, let value = digits[token.first!] {
+            return value
+        }
+        if token.count == 2, token.last == "十", let tens = digits[token.first!] {
+            return tens * 10
+        }
+        return nil
     }
 
     // MARK: - Repeat
@@ -239,6 +399,80 @@ enum NaturalLanguageParser {
         }
         if let dayOffset, let base = calendar.date(byAdding: .day, value: dayOffset, to: now) {
             return makeDate(on: base, hour: hour, minute: minute, calendar: calendar)
+        }
+
+        // 2.5) 下周X / 本周X：按日历周算（周日为一周开始）。
+        if text.contains("下周") || text.contains("下星期"), let weekday = mentionedWeekday(in: text) {
+            if let weekStart = calendar.dateInterval(of: .weekOfYear, for: now)?.start,
+               let day = calendar.date(byAdding: .day, value: 7 + (weekday - 1), to: weekStart) {
+                return makeDate(on: day, hour: hour, minute: minute, calendar: calendar)
+            }
+        }
+        if text.contains("本周") || text.contains("这周"), let weekday = mentionedWeekday(in: text) {
+            if let weekStart = calendar.dateInterval(of: .weekOfYear, for: now)?.start,
+               let day = calendar.date(byAdding: .day, value: weekday - 1, to: weekStart),
+               let date = makeDate(on: day, hour: hour, minute: minute, calendar: calendar) {
+                if date > now {
+                    return date
+                }
+                return calendar.date(byAdding: .day, value: 7, to: date)
+            }
+        }
+
+        // 2.6) 下个月X号 / 下月X号。
+        if let match = firstMatch(in: text, pattern: #"下个?月\s*(\d{1,2})\s*[日号]"#),
+           let dayNumber = Int(match[1]) {
+            var components = calendar.dateComponents([.year, .month], from: now)
+            components.month = (components.month ?? 1) + 1
+            if components.month == 13 {
+                components.month = 1
+                components.year = (components.year ?? 2026) + 1
+            }
+            components.day = 1
+            components.hour = hour
+            components.minute = minute
+            if let firstOfNextMonth = calendar.date(from: components),
+               let range = calendar.range(of: .day, in: .month, for: firstOfNextMonth) {
+                components.day = min(dayNumber, range.count)
+                return calendar.date(from: components)
+            }
+        }
+
+        // 2.7) 月底 / 月初。
+        if text.contains("月底") {
+            if let range = calendar.range(of: .day, in: .month, for: now) {
+                var components = calendar.dateComponents([.year, .month], from: now)
+                components.day = range.count
+                components.hour = hour
+                components.minute = minute
+                if let date = calendar.date(from: components), date > now {
+                    return date
+                }
+                if let nextMonth = calendar.date(byAdding: .month, value: 1, to: now),
+                   let nextRange = calendar.range(of: .day, in: .month, for: nextMonth) {
+                    var nextComponents = calendar.dateComponents([.year, .month], from: nextMonth)
+                    nextComponents.day = nextRange.count
+                    nextComponents.hour = hour
+                    nextComponents.minute = minute
+                    return calendar.date(from: nextComponents)
+                }
+            }
+        }
+        if text.contains("月初") {
+            var components = calendar.dateComponents([.year, .month], from: now)
+            components.day = 1
+            components.hour = hour
+            components.minute = minute
+            if let date = calendar.date(from: components), date > now {
+                return date
+            }
+            if let nextMonth = calendar.date(byAdding: .month, value: 1, to: now) {
+                var nextComponents = calendar.dateComponents([.year, .month], from: nextMonth)
+                nextComponents.day = 1
+                nextComponents.hour = hour
+                nextComponents.minute = minute
+                return calendar.date(from: nextComponents)
+            }
         }
 
         // 3) 只提了星期几：取下一次出现的那天（今天算在内，时间已过则顺延一周）。
@@ -343,10 +577,15 @@ enum NaturalLanguageParser {
             "每天", "每日", "天天", "工作日", "周一到周五", "周一至周五", "周末",
             "每周", "每星期", "上午", "下午", "晚上", "早上", "中午", "凌晨", "傍晚", "晚间",
             "提醒我", "记得", "别忘了", "置顶", "紧急：", "紧急:", "紧急",
+            "下周", "下星期", "本周", "这周", "下个月", "下月", "月底", "月初",
+            "一个半小时后", "半小时后",
         ]
         for phrase in phrases {
             cleaned = cleaned.replacingOccurrences(of: phrase, with: "")
         }
+        cleaned = removingMatches(in: cleaned, pattern: #"提前\s*(\d+|[一二两三四五六七八九十]+)\s*(分钟|小时|天)\s*提醒?"#)
+        cleaned = removingMatches(in: cleaned, pattern: #"(\d+|[一二两三四五六七八九十]+)\s*(分钟|小时|天)后"#)
+        cleaned = removingMatches(in: cleaned, pattern: #"\d{1,2}\s*[日号]"#)
 
         cleaned = removingMatches(in: cleaned, pattern: #"\d{1,2}[:：]\d{2}"#)
         cleaned = removingMatches(in: cleaned, pattern: #"(\d{1,2}|[零一二两三四五六七八九十]{1,3})点(?:\d{1,2}分?|半)?"#)
