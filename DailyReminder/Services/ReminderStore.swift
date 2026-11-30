@@ -26,13 +26,54 @@ final class ReminderStore: ObservableObject {
     }
 
     func delete(at offsets: IndexSet) {
+        let removed = offsets.map { reminders[$0] }
         reminders.remove(atOffsets: offsets)
+        for item in removed {
+            EventKitSyncManager.shared.removeExternal(for: item)
+        }
         commit()
     }
 
     func delete(_ item: ReminderItem) {
         reminders.removeAll { $0.id == item.id }
+        EventKitSyncManager.shared.removeExternal(for: item)
         commit()
+    }
+
+    /// 标记完成：关闭提醒（保留记录），与通知“完成”动作语义一致。
+    func complete(_ item: ReminderItem) {
+        setEnabled(false, for: item)
+    }
+
+    /// 备份导入：整表替换。
+    func replaceAll(with items: [ReminderItem]) {
+        reminders = items
+        commit()
+    }
+
+    /// 备份导出：当前全部提醒的 JSON 数据。
+    func exportData() -> Data? {
+        try? JSONEncoder().encode(reminders)
+    }
+
+    /// EventKit 同步回写外部标识：只落盘 + 刷新快照，不再触发同步，避免循环。
+    func applyExternalIdentifiers(_ identifiers: [UUID: (event: String?, reminder: String?)]) {
+        var changed = false
+        for index in reminders.indices {
+            guard let pair = identifiers[reminders[index].id] else { continue }
+            if let event = pair.event, reminders[index].externalEventIdentifier != event {
+                reminders[index].externalEventIdentifier = event
+                changed = true
+            }
+            if let reminder = pair.reminder, reminders[index].externalReminderIdentifier != reminder {
+                reminders[index].externalReminderIdentifier = reminder
+                changed = true
+            }
+        }
+        if changed {
+            save()
+            WidgetSnapshotWriter.write(reminders)
+        }
     }
 
     func setEnabled(_ enabled: Bool, for item: ReminderItem) {
@@ -68,6 +109,11 @@ final class ReminderStore: ObservableObject {
             return $0.title.localizedCompare($1.title) == .orderedAscending
         }
         save()
+        WidgetSnapshotWriter.write(reminders)
+        LiveActivityManager.shared.refresh(with: reminders)
+        EventKitSyncManager.shared.syncAll(reminders) { [weak self] identifiers in
+            self?.applyExternalIdentifiers(identifiers)
+        }
         let snapshot = reminders
         Task {
             await NotificationManager.shared.requestAuthorizationIfNeeded()
