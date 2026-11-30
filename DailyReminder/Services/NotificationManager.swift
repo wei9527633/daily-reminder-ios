@@ -60,6 +60,11 @@ final class NotificationManager: NSObject, UNUserNotificationCenterDelegate {
         }
     }
 
+    /// 设置桌面图标角标数（0 清除）。
+    func updateBadge(count: Int) {
+        center.setBadgeCount(count) { _ in }
+    }
+
     func rescheduleAll(_ reminders: [ReminderItem]) async {
         registerCategories()
         center.removeAllPendingNotificationRequests()

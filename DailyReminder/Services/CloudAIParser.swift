@@ -86,8 +86,13 @@ enum CloudAIParser {
         - note: 备注字符串（如车次、座位、柜号），没有时为 null
         """
 
+        let customInstruction = AppSettings.customAIInstruction.trimmingCharacters(in: .whitespacesAndNewlines)
+        let fullSystemPrompt = customInstruction.isEmpty
+            ? systemPrompt
+            : systemPrompt + "\n\n用户自定义偏好（优先遵循）：\n" + customInstruction
+
         guard let request = makeRequest(messages: [
-            ["role": "system", "content": systemPrompt],
+            ["role": "system", "content": fullSystemPrompt],
             ["role": "user", "content": userText],
         ]) else { return nil }
 

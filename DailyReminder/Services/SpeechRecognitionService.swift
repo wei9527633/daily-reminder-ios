@@ -10,7 +10,6 @@ final class SpeechRecognitionService: ObservableObject {
     @Published var isRecording = false
     @Published var errorMessage: String?
 
-    private let recognizer = SFSpeechRecognizer(locale: Locale(identifier: "zh_CN"))
     private let audioEngine = AVAudioEngine()
     private var request: SFSpeechAudioBufferRecognitionRequest?
     private var task: SFSpeechRecognitionTask?
@@ -50,7 +49,8 @@ final class SpeechRecognitionService: ObservableObject {
             errorMessage = "麦克风未授权，请在系统设置里允许后再试。"
             return
         }
-        guard let recognizer, recognizer.isAvailable else {
+        // 语言按设置走（跟随系统 / 简体 / 繁体 / English），每次启动时按当前设置建识别器。
+        guard let recognizer = SFSpeechRecognizer(locale: AppSettings.speechLocale), recognizer.isAvailable else {
             errorMessage = "当前设备暂时不能用语音识别。"
             return
         }

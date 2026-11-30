@@ -2,9 +2,12 @@ import PhotosUI
 import SwiftUI
 
 /// 快速记录：一句话输入（打字 / 截图识别 / 语音），本地解析后确认保存。
+/// 从首页底部输入条进来时带 initialText，自动解析后直接展示确认区。
 struct QuickCaptureView: View {
     @EnvironmentObject private var store: ReminderStore
     @Environment(\.dismiss) private var dismiss
+
+    var initialText: String = ""
 
     @State private var text = ""
     @State private var parsed: ParsedReminder?
@@ -30,8 +33,11 @@ struct QuickCaptureView: View {
                 Section("一句话记录") {
                     TextEditor(text: $text)
                         .frame(minHeight: 80)
-                        .onChange(of: text) { _, _ in
-                            parsed = nil
+                        .onChange(of: text) { _, newValue in
+                            // 底部输入条带入的初始文本自动解析时不要把结果清掉。
+                            if newValue != initialText {
+                                parsed = nil
+                            }
                         }
                     HStack(spacing: 16) {
                         PhotosPicker(selection: $photoItem, matching: .images) {
@@ -59,11 +65,13 @@ struct QuickCaptureView: View {
                         .foregroundStyle(.secondary)
                 }
 
-                Section("试试这些") {
-                    ForEach(examples, id: \.self) { example in
-                        Button(example) {
-                            text = example
-                            runParse(example)
+                if initialText.isEmpty {
+                    Section("试试这些") {
+                        ForEach(examples, id: \.self) { example in
+                            Button(example) {
+                                text = example
+                                runParse(example)
+                            }
                         }
                     }
                 }
@@ -149,6 +157,12 @@ struct QuickCaptureView: View {
             .onChange(of: speech.isRecording) { _, recording in
                 if !recording, !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                     runParse(text)
+                }
+            }
+            .onAppear {
+                if !initialText.isEmpty, text.isEmpty {
+                    text = initialText
+                    runParse(initialText)
                 }
             }
             .onDisappear {

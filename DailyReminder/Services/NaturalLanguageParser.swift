@@ -104,8 +104,9 @@ enum NaturalLanguageParser {
         let expenseCategory = category == .expense ? detectExpenseCategory(from: text) : ""
         let (repeatRule, weekdayFromRepeat) = detectRepeat(from: text)
         let parsedTime = parseTime(from: text)
-        let hour = parsedTime?.hour ?? defaultHour(from: text)
-        let minute = parsedTime?.minute ?? 0
+        let fallbackTime = defaultTime(from: text)
+        let hour = parsedTime?.hour ?? fallbackTime.hour
+        let minute = parsedTime?.minute ?? fallbackTime.minute
 
         var targetDate: Date?
         var weekday = weekdayFromRepeat ?? calendar.component(.weekday, from: now)
@@ -285,18 +286,19 @@ enum NaturalLanguageParser {
         return nil
     }
 
-    /// 没写具体钟点时的默认小时：明早/今早 8 点，明晚/今晚 20 点，其余 9 点。
-    private static func defaultHour(from text: String) -> Int {
+    /// 没写具体钟点时的默认时间：明早/今早 8 点，明晚/今晚 20 点，中午 12 点；
+    /// 都没提时用设置里的“全天事项时间”（默认 10:00）。
+    private static func defaultTime(from text: String) -> (hour: Int, minute: Int) {
         if containsAny(text, ["明早", "今早", "早上", "上午"]) {
-            return 8
+            return (8, 0)
         }
         if containsAny(text, ["明晚", "今晚", "晚上", "傍晚"]) {
-            return 20
+            return (20, 0)
         }
         if text.contains("中午") {
-            return 12
+            return (12, 0)
         }
-        return 9
+        return (AppSettings.allDayHour, AppSettings.allDayMinute)
     }
 
     private static func parseNumberToken(_ token: String) -> Int? {

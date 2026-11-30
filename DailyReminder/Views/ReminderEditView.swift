@@ -55,8 +55,8 @@ struct ReminderEditView: View {
         _isEnabled = State(initialValue: item?.isEnabled ?? true)
 
         var components = DateComponents()
-        components.hour = item?.hour ?? 9
-        components.minute = item?.minute ?? 0
+        components.hour = item?.hour ?? AppSettings.allDayHour
+        components.minute = item?.minute ?? AppSettings.allDayMinute
         _time = State(initialValue: Calendar.current.date(from: components) ?? Date())
         _targetDate = State(initialValue: item?.targetDate ?? Calendar.current.date(byAdding: .day, value: 1, to: Date()) ?? Date())
     }

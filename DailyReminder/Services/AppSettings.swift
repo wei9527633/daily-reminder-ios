@@ -10,6 +10,21 @@ enum AppSettings {
     static let cloudAIProviderKey = "cloudAIProvider"
     static let cloudAIBaseURLKey = "cloudAIBaseURL"
     static let cloudAIModelKey = "cloudAIModel"
+    static let allDayMinutesKey = "allDayMinutes"
+    static let postponeIntervalMinutesKey = "postponeIntervalMinutes"
+    static let postponeCutoffMinutesKey = "postponeCutoffMinutes"
+    static let badgeWindowDaysKey = "badgeWindowDays"
+    static let homeDisplayLimitKey = "homeDisplayLimit"
+    static let hidePickupsOnHomeKey = "hidePickupsOnHome"
+    static let hideExpensesOnHomeKey = "hideExpensesOnHome"
+    static let completionEffectKey = "completionEffect"
+    static let customAIInstructionKey = "customAIInstruction"
+    static let speechLanguageKey = "speechLanguage"
+    static let deleteLinkedDataKey = "deleteLinkedData"
+    static let themeModeKey = "themeMode"
+    static let dynamicBackgroundKey = "dynamicBackground"
+    static let fontSizeKey = "fontSize"
+    static let faceIDLockKey = "faceIDLock"
 
     /// 新建提醒默认提前分钟数，0 = 不提前。
     static var defaultAdvanceMinutes: Int {
@@ -71,6 +86,137 @@ enum AppSettings {
     /// 云端解析是否可用：开关开且 Keychain 里有 Key。
     static var cloudAIReady: Bool {
         cloudAIEnabled && KeychainHelper.hasAPIKey
+    }
+
+    // MARK: - 提醒（v2.1）
+
+    /// 全天事项默认时间（分钟，0 点起算），默认 10:00。
+    static var allDayMinutes: Int {
+        get {
+            if UserDefaults.standard.object(forKey: allDayMinutesKey) == nil { return 600 }
+            return UserDefaults.standard.integer(forKey: allDayMinutesKey)
+        }
+        set { UserDefaults.standard.set(newValue, forKey: allDayMinutesKey) }
+    }
+
+    static var allDayHour: Int { allDayMinutes / 60 }
+    static var allDayMinute: Int { allDayMinutes % 60 }
+
+    /// 当天自动顺延间隔分钟数，0 = 关，默认 60。
+    static var postponeIntervalMinutes: Int {
+        get {
+            if UserDefaults.standard.object(forKey: postponeIntervalMinutesKey) == nil { return 60 }
+            return UserDefaults.standard.integer(forKey: postponeIntervalMinutesKey)
+        }
+        set { UserDefaults.standard.set(newValue, forKey: postponeIntervalMinutesKey) }
+    }
+
+    /// 当天顺延截止（分钟，0 点起算），默认 21:00。
+    static var postponeCutoffMinutes: Int {
+        get {
+            if UserDefaults.standard.object(forKey: postponeCutoffMinutesKey) == nil { return 1260 }
+            return UserDefaults.standard.integer(forKey: postponeCutoffMinutesKey)
+        }
+        set { UserDefaults.standard.set(newValue, forKey: postponeCutoffMinutesKey) }
+    }
+
+    /// 桌面角标统计窗口天数，0 = 关，默认 7。
+    static var badgeWindowDays: Int {
+        get {
+            if UserDefaults.standard.object(forKey: badgeWindowDaysKey) == nil { return 7 }
+            return UserDefaults.standard.integer(forKey: badgeWindowDaysKey)
+        }
+        set { UserDefaults.standard.set(newValue, forKey: badgeWindowDaysKey) }
+    }
+
+    // MARK: - 显示（v2.1）
+
+    /// 首页时间线非置顶条数上限，0 = 全部，默认 0。
+    static var homeDisplayLimit: Int {
+        get { UserDefaults.standard.integer(forKey: homeDisplayLimitKey) }
+        set { UserDefaults.standard.set(newValue, forKey: homeDisplayLimitKey) }
+    }
+
+    /// “全部”时间线里不显示取件（取件筛选与仪表盘卡片不受影响），默认关。
+    static var hidePickupsOnHome: Bool {
+        get { UserDefaults.standard.bool(forKey: hidePickupsOnHomeKey) }
+        set { UserDefaults.standard.set(newValue, forKey: hidePickupsOnHomeKey) }
+    }
+
+    /// “全部”时间线里不显示记账，默认关。
+    static var hideExpensesOnHome: Bool {
+        get { UserDefaults.standard.bool(forKey: hideExpensesOnHomeKey) }
+        set { UserDefaults.standard.set(newValue, forKey: hideExpensesOnHomeKey) }
+    }
+
+    /// 完成特效：confetti / none，默认 confetti。
+    static var completionEffect: String {
+        get { UserDefaults.standard.string(forKey: completionEffectKey) ?? "confetti" }
+        set { UserDefaults.standard.set(newValue, forKey: completionEffectKey) }
+    }
+
+    // MARK: - AI（v2.1）
+
+    /// 拼到云端解析系统提示词后面的用户自定义偏好。
+    static var customAIInstruction: String {
+        get { UserDefaults.standard.string(forKey: customAIInstructionKey) ?? "" }
+        set { UserDefaults.standard.set(newValue, forKey: customAIInstructionKey) }
+    }
+
+    /// 语音识别语言：system / zh-Hans / zh-Hant / en-US / en-GB，默认 system。
+    static var speechLanguage: String {
+        get { UserDefaults.standard.string(forKey: speechLanguageKey) ?? "system" }
+        set { UserDefaults.standard.set(newValue, forKey: speechLanguageKey) }
+    }
+
+    static var speechLocale: Locale {
+        switch speechLanguage {
+        case "zh-Hans": return Locale(identifier: "zh_CN")
+        case "zh-Hant": return Locale(identifier: "zh_TW")
+        case "en-US": return Locale(identifier: "en_US")
+        case "en-GB": return Locale(identifier: "en_GB")
+        default: return Locale.current
+        }
+    }
+
+    // MARK: - 数据（v2.1）
+
+    /// 彻底删除时一并删除已同步的系统日历/提醒事项条目，默认开。
+    static var deleteLinkedData: Bool {
+        get {
+            if UserDefaults.standard.object(forKey: deleteLinkedDataKey) == nil { return true }
+            return UserDefaults.standard.bool(forKey: deleteLinkedDataKey)
+        }
+        set { UserDefaults.standard.set(newValue, forKey: deleteLinkedDataKey) }
+    }
+
+    // MARK: - 通用（v2.1）
+
+    /// 主题：system / light / dark，默认 system。
+    static var themeMode: String {
+        get { UserDefaults.standard.string(forKey: themeModeKey) ?? "system" }
+        set { UserDefaults.standard.set(newValue, forKey: themeModeKey) }
+    }
+
+    /// 动态背景，默认开。
+    static var dynamicBackground: Bool {
+        get {
+            if UserDefaults.standard.object(forKey: dynamicBackgroundKey) == nil { return true }
+            return UserDefaults.standard.bool(forKey: dynamicBackgroundKey)
+        }
+        set { UserDefaults.standard.set(newValue, forKey: dynamicBackgroundKey) }
+    }
+
+    /// 字体大小：small / standard / large，默认 standard。
+    static var fontSize: String {
+        get { UserDefaults.standard.string(forKey: fontSizeKey) ?? "standard" }
+        set { UserDefaults.standard.set(newValue, forKey: fontSizeKey) }
+    }
+
+    /// 面容 ID 解锁，默认关。
+    static var faceIDLock: Bool {
+        get { UserDefaults.standard.bool(forKey: faceIDLockKey) }
+        set { UserDefaults.standard.set(newValue, forKey: faceIDLockKey) }
     }
 }
 

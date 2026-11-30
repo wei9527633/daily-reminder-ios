@@ -27,6 +27,7 @@ targets:
         NSPhotoLibraryUsageDescription: "截图识别需要读取你选择的图片，识别其中的文字。"
         NSCalendarsFullAccessUsageDescription: "把日程同步到系统日历时需要日历权限。"
         NSRemindersFullAccessUsageDescription: "把待办同步到系统提醒事项时需要提醒事项权限。"
+        NSFaceIDUsageDescription: "开启面容 ID 解锁后，用面容 ID 打开日常提醒。"
         UIApplicationSceneManifest:
           UIApplicationSupportsMultipleScenes: false
         UILaunchScreen: {}
@@ -40,8 +41,8 @@ targets:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.deng.dailyreminder
         PRODUCT_NAME: DailyReminder
-        MARKETING_VERSION: "2.0"
-        CURRENT_PROJECT_VERSION: "2"
+        MARKETING_VERSION: "2.1"
+        CURRENT_PROJECT_VERSION: "3"
         SWIFT_VERSION: "5.0"
         TARGETED_DEVICE_FAMILY: "1,2"
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
@@ -66,8 +67,8 @@ targets:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.deng.dailyreminder.widget
         PRODUCT_NAME: DailyReminderWidget
-        MARKETING_VERSION: "2.0"
-        CURRENT_PROJECT_VERSION: "2"
+        MARKETING_VERSION: "2.1"
+        CURRENT_PROJECT_VERSION: "3"
         SWIFT_VERSION: "5.0"
         TARGETED_DEVICE_FAMILY: "1,2"
         CODE_SIGN_STYLE: Automatic

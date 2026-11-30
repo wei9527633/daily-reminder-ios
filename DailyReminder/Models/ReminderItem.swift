@@ -108,6 +108,8 @@ struct ReminderItem: Identifiable, Codable, Equatable {
     var externalReminderIdentifier: String?
     var isEnabled: Bool
     var createdAt: Date
+    /// 移入最近删除的时间（v2.1 新增）；在提醒列表中时为 nil。
+    var deletedAt: Date?
 
     init(
         id: UUID = UUID(),
@@ -128,7 +130,8 @@ struct ReminderItem: Identifiable, Codable, Equatable {
         externalEventIdentifier: String? = nil,
         externalReminderIdentifier: String? = nil,
         isEnabled: Bool = true,
-        createdAt: Date = Date()
+        createdAt: Date = Date(),
+        deletedAt: Date? = nil
     ) {
         self.id = id
         self.title = title
@@ -149,6 +152,7 @@ struct ReminderItem: Identifiable, Codable, Equatable {
         self.externalReminderIdentifier = externalReminderIdentifier
         self.isEnabled = isEnabled
         self.createdAt = createdAt
+        self.deletedAt = deletedAt
     }
 
     // 兼容旧版本 JSON：新字段缺失时用默认值，避免升级后数据读不出来。
@@ -156,7 +160,7 @@ struct ReminderItem: Identifiable, Codable, Equatable {
         case id, title, notes, category, priority, isPinned, hour, minute
         case repeatRule, weekday, targetDate, advanceMinutes, pickupCode, amountText
         case expenseCategory, externalEventIdentifier, externalReminderIdentifier
-        case isEnabled, createdAt
+        case isEnabled, createdAt, deletedAt
     }
 
     init(from decoder: Decoder) throws {
@@ -180,6 +184,7 @@ struct ReminderItem: Identifiable, Codable, Equatable {
         externalReminderIdentifier = try container.decodeIfPresent(String.self, forKey: .externalReminderIdentifier)
         isEnabled = try container.decodeIfPresent(Bool.self, forKey: .isEnabled) ?? true
         createdAt = try container.decodeIfPresent(Date.self, forKey: .createdAt) ?? Date()
+        deletedAt = try container.decodeIfPresent(Date.self, forKey: .deletedAt)
     }
 
     var timeText: String {
