@@ -5,6 +5,7 @@ struct ContentView: View {
     @EnvironmentObject private var store: ReminderStore
     @State private var showingAdd = false
     @State private var showingQuickCapture = false
+    @State private var showingSettings = false
     @State private var editingItem: ReminderItem?
     @State private var notificationsDenied = false
 
@@ -18,6 +19,14 @@ struct ContentView: View {
             }
             .navigationTitle("日常提醒")
             .toolbar {
+                ToolbarItem(placement: .topBarLeading) {
+                    Button {
+                        showingSettings = true
+                    } label: {
+                        Image(systemName: "gearshape")
+                    }
+                    .accessibilityLabel("设置")
+                }
                 ToolbarItem(placement: .topBarTrailing) {
                     Button {
                         showingQuickCapture = true
@@ -34,6 +43,10 @@ struct ContentView: View {
                     }
                     .accessibilityLabel("添加提醒")
                 }
+            }
+            .sheet(isPresented: $showingSettings) {
+                SettingsView()
+                    .environmentObject(store)
             }
             .sheet(isPresented: $showingQuickCapture) {
                 QuickCaptureView()
