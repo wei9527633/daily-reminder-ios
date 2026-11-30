@@ -1,0 +1,85 @@
+name: Build unsigned IPA
+
+permissions:
+  contents: write
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+
+jobs:
+  build:
+    name: Build unsigned IPA
+    runs-on: macos-14
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Show versions
+        run: |
+          xcodebuild -version
+          swift --version
+
+      - name: Generate app icon
+        run: |
+          python3 -m pip install --quiet Pillow
+          python3 scripts/generate_icon.py
+
+      - name: Install XcodeGen
+        run: |
+          brew install xcodegen
+          xcodegen --version
+
+      - name: Generate Xcode project
+        run: xcodegen generate
+
+      - name: Build unsigned application
+        run: |
+          set -o pipefail
+          mkdir -p build
+          xcodebuild \
+            -project DailyReminder.xcodeproj \
+            -scheme DailyReminder \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath "$PWD/build/DerivedData" \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            build | tee build/xcodebuild.log
+
+      - name: Create unsigned IPA
+        run: |
+          set -e
+          APP_PATH="build/DerivedData/Build/Products/Release-iphoneos/DailyReminder.app"
+          test -d "$APP_PATH"
+          rm -rf build/IPA
+          mkdir -p build/IPA/Payload
+          cp -R "$APP_PATH" build/IPA/Payload/
+          cd build/IPA
+          zip -qry ../DailyReminder-unsigned.ipa Payload
+          cd ../..
+          unzip -l build/DailyReminder-unsigned.ipa | head -50
+
+      - name: Upload IPA
+        uses: actions/upload-artifact@v4
+        with:
+          name: DailyReminder-unsigned-IPA
+          path: |
+            build/DailyReminder-unsigned.ipa
+            build/xcodebuild.log
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Publish IPA to Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="build-${{ github.run_number }}"
+          gh release create "$TAG" build/DailyReminder-unsigned.ipa \
+            --title "DailyReminder $TAG" \
+            --notes "Unsigned IPA for SideStore signing. Built from commit ${{ github.sha }}." \
+            || gh release upload "$TAG" build/DailyReminder-unsigned.ipa --clobber
