@@ -100,6 +100,12 @@ struct ReminderItem: Identifiable, Codable, Equatable {
     var pickupCode: String
     /// 记账金额展示文本，如 “¥38.50”，分类为记账时从文本中提取。
     var amountText: String
+    /// 记账子分类（餐饮 / 交通 / 购物 / 娱乐 / 医疗 / 其他），v2 新增，旧数据为空。
+    var expenseCategory: String
+    /// 同步到系统日历后的 EKEvent 标识，v2 新增，未同步时为 nil。
+    var externalEventIdentifier: String?
+    /// 同步到系统提醒事项后的 EKReminder 标识，v2 新增，未同步时为 nil。
+    var externalReminderIdentifier: String?
     var isEnabled: Bool
     var createdAt: Date
 
@@ -118,6 +124,9 @@ struct ReminderItem: Identifiable, Codable, Equatable {
         advanceMinutes: Int = 0,
         pickupCode: String = "",
         amountText: String = "",
+        expenseCategory: String = "",
+        externalEventIdentifier: String? = nil,
+        externalReminderIdentifier: String? = nil,
         isEnabled: Bool = true,
         createdAt: Date = Date()
     ) {
@@ -135,6 +144,9 @@ struct ReminderItem: Identifiable, Codable, Equatable {
         self.advanceMinutes = advanceMinutes
         self.pickupCode = pickupCode
         self.amountText = amountText
+        self.expenseCategory = expenseCategory
+        self.externalEventIdentifier = externalEventIdentifier
+        self.externalReminderIdentifier = externalReminderIdentifier
         self.isEnabled = isEnabled
         self.createdAt = createdAt
     }
@@ -143,6 +155,7 @@ struct ReminderItem: Identifiable, Codable, Equatable {
     enum CodingKeys: String, CodingKey {
         case id, title, notes, category, priority, isPinned, hour, minute
         case repeatRule, weekday, targetDate, advanceMinutes, pickupCode, amountText
+        case expenseCategory, externalEventIdentifier, externalReminderIdentifier
         case isEnabled, createdAt
     }
 
@@ -162,6 +175,9 @@ struct ReminderItem: Identifiable, Codable, Equatable {
         advanceMinutes = try container.decodeIfPresent(Int.self, forKey: .advanceMinutes) ?? 0
         pickupCode = try container.decodeIfPresent(String.self, forKey: .pickupCode) ?? ""
         amountText = try container.decodeIfPresent(String.self, forKey: .amountText) ?? ""
+        expenseCategory = try container.decodeIfPresent(String.self, forKey: .expenseCategory) ?? ""
+        externalEventIdentifier = try container.decodeIfPresent(String.self, forKey: .externalEventIdentifier)
+        externalReminderIdentifier = try container.decodeIfPresent(String.self, forKey: .externalReminderIdentifier)
         isEnabled = try container.decodeIfPresent(Bool.self, forKey: .isEnabled) ?? true
         createdAt = try container.decodeIfPresent(Date.self, forKey: .createdAt) ?? Date()
     }
@@ -211,6 +227,52 @@ struct ReminderItem: Identifiable, Codable, Equatable {
         guard repeatRule == .once, isEnabled, let targetDate else { return false }
         return targetDate < Date()
     }
+
+    /// 金额数值（从 amountText 里提取），记账汇总用；解析不出时为 0。
+    var amountValue: Double {
+        let digits = amountText.filter { $0.isNumber || $0 == "." }
+        return Double(digits) ?? 0
+    }
+
+    /// 下一次触发时间：小组件快照、系统日历同步、实时活动共用。
+    var nextOccurrence: Date? {
+        let calendar = Calendar.current
+        let now = Date()
+        switch repeatRule {
+        case .once:
+            return targetDate
+        case .daily:
+            var components = DateComponents()
+            components.hour = hour
+            components.minute = minute
+            return calendar.nextDate(after: now, matching: components, matchingPolicy: .nextTime)
+        case .weekdays:
+            return nextOccurrence(weekdays: [2, 3, 4, 5, 6], calendar: calendar, now: now)
+        case .weekends:
+            return nextOccurrence(weekdays: [1, 7], calendar: calendar, now: now)
+        case .weekly:
+            return nextOccurrence(weekdays: [weekday], calendar: calendar, now: now)
+        }
+    }
+
+    private func nextOccurrence(weekdays: [Int], calendar: Calendar, now: Date) -> Date? {
+        var best: Date?
+        for day in weekdays {
+            var components = DateComponents()
+            components.weekday = day
+            components.hour = hour
+            components.minute = minute
+            if let candidate = calendar.nextDate(after: now, matching: components, matchingPolicy: .nextTime) {
+                if best == nil || candidate < best! {
+                    best = candidate
+                }
+            }
+        }
+        return best
+    }
+
+    /// 记账子分类全集，解析与编辑页共用。
+    static let expenseCategories = ["餐饮", "交通", "购物", "娱乐", "医疗", "其他"]
 
     static func weekdayName(_ weekday: Int) -> String {
         let names = ["周日", "周一", "周二", "周三", "周四", "周五", "周六"]
