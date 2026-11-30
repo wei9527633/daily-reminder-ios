@@ -18,16 +18,26 @@ struct ReminderEditView: View {
     @State private var advanceMinutes: Int
     @State private var pickupCode: String
     @State private var amountText: String
+    @State private var expenseCategory: String
     @State private var isEnabled: Bool
+    @State private var isReparsing = false
 
-    private let advanceOptions: [(title: String, minutes: Int)] = [
-        ("不提前", 0),
-        ("提前 5 分钟", 5),
-        ("提前 15 分钟", 15),
-        ("提前 30 分钟", 30),
-        ("提前 1 小时", 60),
-        ("提前 1 天", 1440),
-    ]
+    private var advanceOptions: [(title: String, minutes: Int)] {
+        var options: [(title: String, minutes: Int)] = [
+            ("不提前", 0),
+            ("提前 5 分钟", 5),
+            ("提前 15 分钟", 15),
+            ("提前 30 分钟", 30),
+            ("提前 1 小时", 60),
+            ("提前 1 天", 1440),
+        ]
+        // 解析出不在预设里的分钟数（如提前 45 分钟）时补一个选项，避免 Picker 空白。
+        if !options.contains(where: { $0.minutes == advanceMinutes }) {
+            options.append(("提前 \(advanceMinutes) 分钟", advanceMinutes))
+            options.sort { $0.minutes < $1.minutes }
+        }
+        return options
+    }
 
     init(item: ReminderItem?) {
         self.item = item
@@ -38,9 +48,10 @@ struct ReminderEditView: View {
         _isPinned = State(initialValue: item?.isPinned ?? false)
         _repeatRule = State(initialValue: item?.repeatRule ?? .daily)
         _weekday = State(initialValue: item?.weekday ?? 2)
-        _advanceMinutes = State(initialValue: item?.advanceMinutes ?? 0)
+        _advanceMinutes = State(initialValue: item?.advanceMinutes ?? AppSettings.defaultAdvanceMinutes)
         _pickupCode = State(initialValue: item?.pickupCode ?? "")
         _amountText = State(initialValue: item?.amountText ?? "")
+        _expenseCategory = State(initialValue: item?.expenseCategory ?? "其他")
         _isEnabled = State(initialValue: item?.isEnabled ?? true)
 
         var components = DateComponents()
@@ -80,6 +91,11 @@ struct ReminderEditView: View {
                         TextField("金额，比如 ¥38.50（可选）", text: $amountText)
                             .keyboardType(.decimalPad)
                             .autocorrectionDisabled()
+                        Picker("记账分类", selection: $expenseCategory) {
+                            ForEach(ReminderItem.expenseCategories, id: \.self) { name in
+                                Text(name).tag(name)
+                            }
+                        }
                     }
                 }
 
@@ -115,9 +131,10 @@ struct ReminderEditView: View {
 
                 if item != nil {
                     Section {
-                        Button("重新解析备注") {
+                        Button(isReparsing ? "解析中…" : "重新解析备注") {
                             reparse()
                         }
+                        .disabled(isReparsing)
                         Button("删除这个提醒", role: .destructive) {
                             if let item {
                                 store.delete(item)
@@ -145,7 +162,19 @@ struct ReminderEditView: View {
 
     private func reparse() {
         let source = notes.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? title : notes
-        let parsed = NaturalLanguageParser.parse(source)
+        guard AppSettings.cloudAIReady else {
+            applyParsed(NaturalLanguageParser.parse(source))
+            return
+        }
+        isReparsing = true
+        Task {
+            let parsed = await CloudAIParser.parse(source) ?? NaturalLanguageParser.parse(source)
+            applyParsed(parsed)
+            isReparsing = false
+        }
+    }
+
+    private func applyParsed(_ parsed: ParsedReminder) {
         title = parsed.title
         category = parsed.category
         priority = parsed.priority
@@ -154,6 +183,10 @@ struct ReminderEditView: View {
         weekday = parsed.weekday
         pickupCode = parsed.pickupCode
         amountText = parsed.amountText
+        if !parsed.expenseCategory.isEmpty {
+            expenseCategory = parsed.expenseCategory
+        }
+        advanceMinutes = parsed.advanceMinutes
         var components = DateComponents()
         components.hour = parsed.hour
         components.minute = parsed.minute
@@ -187,6 +220,7 @@ struct ReminderEditView: View {
             updated.advanceMinutes = advanceMinutes
             updated.pickupCode = trimmedPickupCode
             updated.amountText = trimmedAmount
+            updated.expenseCategory = category == .expense ? expenseCategory : ""
             updated.isEnabled = isEnabled
             store.update(updated)
         } else {
@@ -204,6 +238,7 @@ struct ReminderEditView: View {
                 advanceMinutes: advanceMinutes,
                 pickupCode: trimmedPickupCode,
                 amountText: trimmedAmount,
+                expenseCategory: category == .expense ? expenseCategory : "",
                 isEnabled: isEnabled
             )
             store.add(newItem)
