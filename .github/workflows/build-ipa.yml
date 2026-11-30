@@ -24,8 +24,9 @@ jobs:
 
       - name: Generate app icon
         run: |
-          python3 -m pip install --quiet Pillow
-          python3 scripts/generate_icon.py
+          python3 -m venv .venv
+          .venv/bin/pip install --quiet Pillow
+          .venv/bin/python scripts/generate_icon.py
 
       - name: Install XcodeGen
         run: |
