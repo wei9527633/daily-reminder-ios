@@ -4,103 +4,127 @@ struct ReminderRowView: View {
     @EnvironmentObject private var store: ReminderStore
     let item: ReminderItem
 
-    private var categoryColor: Color {
-        switch item.category {
-        case .todo: return .blue
-        case .schedule: return .purple
-        case .pickup: return .orange
-        case .ticket: return .pink
-        case .expense: return .teal
-        case .note: return .green
-        }
-    }
-
     var body: some View {
         HStack(spacing: 12) {
             Image(systemName: item.category.systemImage)
-                .font(.body)
+                .font(.body.weight(.semibold))
                 .foregroundStyle(.white)
-                .frame(width: 34, height: 34)
-                .background(categoryColor.opacity(item.isEnabled ? 1 : 0.35), in: RoundedRectangle(cornerRadius: 9))
+                .frame(width: 40, height: 40)
+                .background(
+                    item.category.accentColor.opacity(item.isEnabled ? 1 : 0.35),
+                    in: RoundedRectangle(cornerRadius: 11)
+                )
 
-            VStack(alignment: .leading, spacing: 2) {
-                HStack(spacing: 4) {
+            VStack(alignment: .leading, spacing: 4) {
+                HStack(spacing: 6) {
                     if item.isPinned {
                         Image(systemName: "pin.fill")
                             .font(.caption)
                             .foregroundStyle(.orange)
                     }
                     Text(item.title)
-                        .font(.body)
+                        .font(.body.weight(.medium))
                         .foregroundStyle(item.isEnabled ? .primary : .secondary)
-                    if item.priority == .urgent {
-                        Text("紧急")
-                            .font(.caption2)
-                            .fontWeight(.semibold)
-                            .padding(.horizontal, 5)
-                            .padding(.vertical, 1)
-                            .background(Color.red.opacity(0.15), in: RoundedRectangle(cornerRadius: 4))
-                            .foregroundStyle(.red)
-                    } else if item.priority == .low {
-                        Text("低")
-                            .font(.caption2)
-                            .padding(.horizontal, 5)
-                            .padding(.vertical, 1)
-                            .background(Color.gray.opacity(0.15), in: RoundedRectangle(cornerRadius: 4))
-                            .foregroundStyle(.secondary)
-                    }
+                        .lineLimit(2)
+                    priorityChip
                 }
+
                 HStack(spacing: 6) {
+                    Image(systemName: "clock")
+                        .font(.caption2)
+                        .foregroundStyle(item.isOverdue ? .red : .secondary)
                     Text(item.dateText)
                         .font(.caption)
                         .foregroundStyle(item.isOverdue ? .red : .secondary)
                     if item.isOverdue {
                         Text("已逾期")
-                            .font(.caption)
-                            .fontWeight(.semibold)
+                            .font(.caption2.weight(.semibold))
+                            .padding(.horizontal, 5)
+                            .padding(.vertical, 1)
+                            .background(Color.red.opacity(0.15), in: RoundedRectangle(cornerRadius: 4))
                             .foregroundStyle(.red)
                     }
                 }
-                HStack(spacing: 6) {
-                    if !item.pickupCode.isEmpty {
-                        Text(item.pickupCode)
-                            .font(.caption.monospaced())
-                            .fontWeight(.semibold)
-                            .padding(.horizontal, 6)
-                            .padding(.vertical, 2)
-                            .background(Color.orange.opacity(0.15), in: RoundedRectangle(cornerRadius: 5))
+
+                if hasDetailRow {
+                    HStack(spacing: 6) {
+                        if !item.pickupCode.isEmpty {
+                            Label(item.pickupCode, systemImage: "number")
+                                .font(.caption.monospaced().weight(.semibold))
+                                .padding(.horizontal, 7)
+                                .padding(.vertical, 3)
+                                .background(Color.orange.opacity(0.15), in: RoundedRectangle(cornerRadius: 6))
+                                .foregroundStyle(.orange)
+                        }
+                        if !item.amountText.isEmpty {
+                            Text(item.amountText)
+                                .font(.caption.monospaced().weight(.semibold))
+                                .padding(.horizontal, 7)
+                                .padding(.vertical, 3)
+                                .background(Color.teal.opacity(0.15), in: RoundedRectangle(cornerRadius: 6))
+                                .foregroundStyle(.teal)
+                        }
+                        if !item.expenseCategory.isEmpty {
+                            Text(item.expenseCategory)
+                                .font(.caption2)
+                                .padding(.horizontal, 6)
+                                .padding(.vertical, 2)
+                                .background(Color.teal.opacity(0.12), in: RoundedRectangle(cornerRadius: 5))
+                                .foregroundStyle(.secondary)
+                        }
+                        if let advanceText = item.advanceText {
+                            Text(advanceText)
+                                .font(.caption2)
+                                .foregroundStyle(.secondary)
+                        }
                     }
-                    if !item.amountText.isEmpty {
-                        Text(item.amountText)
-                            .font(.caption.monospaced())
-                            .fontWeight(.semibold)
-                            .padding(.horizontal, 6)
-                            .padding(.vertical, 2)
-                            .background(Color.teal.opacity(0.15), in: RoundedRectangle(cornerRadius: 5))
-                    }
-                    if let advanceText = item.advanceText {
-                        Text(advanceText)
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                    }
-                    if !item.notes.isEmpty {
-                        Text(item.notes)
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                            .lineLimit(1)
-                    }
+                }
+
+                if !item.notes.isEmpty {
+                    Text(item.notes)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
                 }
             }
 
-            Spacer()
+            Spacer(minLength: 4)
 
             Toggle("", isOn: Binding(
                 get: { item.isEnabled },
                 set: { store.setEnabled($0, for: item) }
             ))
             .labelsHidden()
+            .tint(item.category.accentColor)
         }
-        .padding(.vertical, 2)
+        .padding(.horizontal, 12)
+        .padding(.vertical, 10)
+        .cardStyle(accent: item.isOverdue ? .red : nil)
+        .opacity(item.isEnabled ? 1 : 0.65)
+    }
+
+    private var hasDetailRow: Bool {
+        !item.pickupCode.isEmpty || !item.amountText.isEmpty
+            || !item.expenseCategory.isEmpty || item.advanceText != nil
+    }
+
+    @ViewBuilder
+    private var priorityChip: some View {
+        if item.priority == .urgent {
+            Text("紧急")
+                .font(.caption2.weight(.semibold))
+                .padding(.horizontal, 5)
+                .padding(.vertical, 1)
+                .background(Color.red.opacity(0.15), in: RoundedRectangle(cornerRadius: 4))
+                .foregroundStyle(.red)
+        } else if item.priority == .low {
+            Text("低")
+                .font(.caption2)
+                .padding(.horizontal, 5)
+                .padding(.vertical, 1)
+                .background(Color.gray.opacity(0.15), in: RoundedRectangle(cornerRadius: 4))
+                .foregroundStyle(.secondary)
+        }
     }
 }
 
